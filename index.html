@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analisador Interativo de Roçadeiras a Gasolina</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f7f4;
+            color: #3d3d3d;
+        }
+        .nav-link {
+            transition: all 0.3s ease;
+            position: relative;
+            padding-bottom: 4px;
+        }
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            width: 0;
+            height: 2px;
+            bottom: 0;
+            left: 50%;
+            background-color: #c5a687;
+            transition: all 0.3s ease;
+            transform: translateX(-50%);
+        }
+        .nav-link.active, .nav-link:hover {
+            color: #c5a687;
+        }
+        .nav-link.active::after, .nav-link:hover::after {
+            width: 100%;
+        }
+        .card {
+            background-color: #ffffff;
+            border: 1px solid #e5e7eb;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+        .content-section {
+            display: none;
+        }
+        .content-section.active {
+            display: block;
+        }
+        .recommendation-card {
+            cursor: pointer;
+        }
+        .recommendation-card.selected {
+            border-color: #c5a687;
+            box-shadow: 0 0 0 3px rgba(197, 166, 135, 0.4);
+        }
+        .tag {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-weight: 500;
+            font-size: 0.75rem;
+        }
+        .tag-pro {
+            background-color: #d1fae5;
+            color: #065f46;
+        }
+        .tag-con {
+            background-color: #fee2e2;
+            color: #991b1b;
+        }
+    </style>
+    <!-- Chosen Palette: Warm Neutrals (Background: #f8f7f4, Text: #3d3d3d, Primary Accent: #c5a687, Secondary: #a6a6a6) -->
+    <!-- Application Structure Plan: A dashboard-style SPA with a top navigation bar to switch between thematic sections: 'Visão Geral', 'Comparativo Detalhado', 'Fatores de Decisão', and 'Recomendação Final'. This structure was chosen to guide the user from a high-level overview to a specific, actionable recommendation. It breaks down a dense report into digestible, interactive modules, enhancing usability and comprehension by allowing users to explore data based on their own priorities (e.g., comparing specs directly or understanding decision factors first). -->
+    <!-- Visualization & Content Choices: 
+        - Overview: Report Info -> Overall model comparison -> Goal: Compare -> Viz: Horizontal Bar Chart -> Interaction: Hover for details -> Justification: Provides a direct, side-by-side comparison of key factors for each model, which is much clearer than the radar chart for this type of data and prevents a misleading representation. Library: Chart.js.
+        - Detailed Comparison: Report Info -> Individual model specs/pros/cons -> Goal: Organize & Compare -> Viz: Interactive Cards with text and a Polar Area Chart -> Interaction: Click to see details -> Justification: Cards provide structured information, while the polar chart visually represents the model's strengths in a unique, engaging way. Library: Chart.js.
+        - Decision Factors: Report Info -> Analysis of key trade-offs -> Goal: Inform -> Viz: Structured HTML/CSS with icons -> Interaction: Static display -> Justification: Uses clear typography and iconography to explain abstract concepts like 'Potência vs. Durabilidade' and 'Suporte Pós-Venda' effectively without complex charts. Method: HTML/Tailwind.
+        - Recommendation: Report Info -> Profile-based recommendations -> Goal: Inform -> Viz: Interactive recommendation cards -> Interaction: Click on a user profile to highlight the best-fit roçadeira -> Justification: Creates a personalized, task-oriented conclusion, making the final recommendation more relevant and engaging for the user. Method: JS/HTML/CSS.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+</head>
+<body>
+
+    <header class="bg-white shadow-md sticky top-0 z-10">
+        <div class="container mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center">
+                    <span class="text-xl font-bold text-[#3d3d3d]">Guia de Roçadeiras</span>
+                </div>
+                <nav class="hidden md:flex md:space-x-8">
+                    <a href="#overview" class="nav-link active">Visão Geral</a>
+                    <a href="#comparison" class="nav-link">Comparativo Detalhado</a>
+                    <a href="#factors" class="nav-link">Fatores de Decisão</a>
+                    <a href="#recommendation" class="nav-link">Recomendação Final</a>
+                </nav>
+                <div class="md:hidden">
+                    <select id="mobile-nav" class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
+                        <option value="overview">Visão Geral</option>
+                        <option value="comparison">Comparativo</option>
+                        <option value="factors">Fatores</option>
+                        <option value="recommendation">Recomendação</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto p-4 sm:p-6 lg:p-8">
+        
+        <section id="overview" class="content-section active">
+            <h1 class="text-3xl font-bold text-center mb-2">A Melhor Roçadeira a Gasolina Abaixo de R$ 1.000</h1>
+            <p class="text-center text-lg text-gray-600 mb-8 max-w-3xl mx-auto">
+                Esta análise interativa ajuda você a navegar no competitivo mercado de roçadeiras de baixo custo. Explore os dados para encontrar o equilíbrio perfeito entre potência, durabilidade, suporte e conforto, garantindo o melhor investimento para suas necessidades.
+            </p>
+            <div class="bg-white p-6 rounded-lg shadow-lg">
+                <h2 class="text-2xl font-semibold text-center mb-4">Comparativo Geral de Atributos</h2>
+                <p class="text-center text-gray-500 mb-6">Uma visão geral do desempenho de cada roçadeira em fatores-chave.</p>
+                <div class="chart-container">
+                    <canvas id="overviewChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section id="comparison" class="content-section">
+            <h1 class="text-3xl font-bold text-center mb-2">Comparativo Detalhado dos Modelos</h1>
+            <p class="text-center text-lg text-gray-600 mb-8 max-w-3xl mx-auto">
+                Explore o perfil de cada concorrente. Analisamos as especificações, avaliações de usuários e o suporte pós-venda para oferecer uma visão completa de cada máquina.
+            </p>
+            <div id="comparison-grid" class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            </div>
+        </section>
+
+        <section id="factors" class="content-section">
+            <h1 class="text-3xl font-bold text-center mb-2">Fatores Críticos para uma Escolha Inteligente</h1>
+            <p class="text-center text-lg text-gray-600 mb-8 max-w-3xl mx-auto">
+                Entender os trade-offs é essencial. A roçadeira ideal não é apenas a mais potente, mas a que oferece um custo de propriedade total mais baixo, considerando durabilidade, manutenção e conforto.
+            </p>
+            <div class="space-y-8">
+                <div class="card p-6 rounded-lg">
+                    <h2 class="text-2xl font-semibold mb-3">⚡ Desempenho vs. Durabilidade: A Promessa da Potência</h2>
+                    <p class="text-gray-600">Alta potência a um preço baixo pode ser tentador, mas muitas vezes indica o uso de componentes menos robustos. Um motor de 65cc pode impressionar no início, mas se o eixo, a transmissão ou o carburador não forem de qualidade, o desgaste prematuro é um risco real. A verdadeira durabilidade vem do equilíbrio entre a potência do motor e a robustez de toda a construção da máquina.</p>
+                </div>
+                <div class="card p-6 rounded-lg">
+                    <h2 class="text-2xl font-semibold mb-3">🔧 O Pós-Venda Subestimado: O Custo Oculto da Escolha</h2>
+                    <p class="text-gray-600">A disponibilidade de peças e assistência técnica é o fator mais crítico e frequentemente ignorado. Marcas sem uma rede de suporte oficial no Brasil transformam uma simples falha em um grande problema, podendo levar à obsolescência do equipamento. Marcas como Toyama e Kawashima, com redes de assistência consolidadas, oferecem uma segurança de longo prazo que justifica o investimento, transformando a compra em um ativo durável e não em um risco.</p>
+                </div>
+                <div class="card p-6 rounded-lg">
+                    <h2 class="text-2xl font-semibold mb-3">🧘 Ergonomia e Conforto: A Dimensão Humana do Trabalho</h2>
+                    <p class="text-gray-600">A produtividade não depende apenas da potência. Vibração excessiva e peso elevado causam fadiga e podem reduzir o tempo de trabalho efetivo. Modelos com sistemas antivibração eficientes, como o da Toyama, proporcionam uma experiência de uso muito superior, permitindo que o operador trabalhe por mais tempo com menos esforço. O conforto não é um luxo, mas um componente essencial do desempenho real.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="recommendation" class="content-section">
+            <h1 class="text-3xl font-bold text-center mb-2">Recomendação Final: A Roçadeira Certa para Você</h1>
+            <p class="text-center text-lg text-gray-600 mb-8 max-w-3xl mx-auto">
+                A melhor escolha depende do seu perfil de uso. Selecione o perfil que mais se aproxima da sua realidade para ver nossa recomendação estratégica e o modelo correspondente destacado abaixo.
+            </p>
+            <div id="profile-selector" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                <div class="recommendation-card border-2 p-4 rounded-lg text-center" data-profile="frequente">
+                    <h3 class="font-semibold text-lg">Proprietário de Chácara</h3>
+                    <p class="text-sm text-gray-500">Uso frequente em áreas médias</p>
+                </div>
+                <div class="recommendation-card border-2 p-4 rounded-lg text-center" data-profile="potencia">
+                    <h3 class="font-semibold text-lg">Profissional Autônomo</h3>
+                    <p class="text-sm text-gray-500">Foco em potência para mato pesado</p>
+                </div>
+                <div class="recommendation-card border-2 p-4 rounded-lg text-center" data-profile="esporadico">
+                    <h3 class="font-semibold text-lg">Uso Doméstico Leve</h3>
+                    <p class="text-sm text-gray-500">Serviços esporádicos de jardinagem</p>
+                </div>
+            </div>
+            <div id="recommendation-details" class="bg-white p-6 rounded-lg shadow-lg min-h-[150px] flex items-center justify-center">
+                <p class="text-gray-500 text-center">Selecione um perfil acima para ver a recomendação.</p>
+            </div>
+        </section>
+
+    </main>
+
+<script>
+    const rocadeirasData = [
+        {
+            id: 'toyama',
+            name: 'Toyama TBC43X GII',
+            potencia: 1.7,
+            cilindrada: 42.7,
+            peso: 8.2,
+            uso: 'Frequente, médias áreas, sítios, chácaras',
+            pros: ['Confiabilidade', 'Bom sistema antivibração', 'Suporte técnico e peças amplos'],
+            cons: ['Menos potente que concorrentes de 52cc'],
+            assistencia: true,
+            pecas: 'Ampla',
+            scores: {
+                potencia: 7,
+                custoBeneficio: 8,
+                suporte: 10,
+                ergonomia: 9
+            },
+            recommendationProfile: 'frequente',
+            recommendationText: 'A recomendação ideal é a Toyama TBC43X GII. Este modelo oferece o melhor equilíbrio entre potência suficiente para as tarefas de rotina, um design ergonômico que minimiza a vibração e, acima de tudo, a segurança e a tranquilidade de uma rede de assistência técnica autorizada e peças de reposição amplamente disponíveis. É a escolha mais segura para um investimento a longo prazo.'
+        },
+        {
+            id: 'vulcan',
+            name: 'Vulcan Trent VR520H',
+            potencia: 2.5,
+            cilindrada: 52,
+            peso: 7.7,
+            uso: 'Profissional, alta intensidade, mato pesado',
+            pros: ['Potência superior', 'Ideal para vegetação densa e serviços pesados'],
+            cons: ['Vibração excessiva, pode causar fadiga', 'Suporte menos tradicional'],
+            assistencia: false,
+            pecas: 'Ampla (online)',
+            scores: {
+                potencia: 10,
+                custoBeneficio: 9,
+                suporte: 6,
+                ergonomia: 5
+            },
+            recommendationProfile: 'potencia',
+            recommendationText: 'A Vulcan Trent VR520H é a opção mais indicada. Sua potência de 2.5 HP é incomparável nessa faixa de preço e a torna capaz de enfrentar mato pesado e serviços intensivos. No entanto, o comprador deve estar ciente do potencial de vibração excessiva e se preparar para adquirir peças de reposição por meio de fornecedores online.'
+        },
+        {
+            id: 'nakasaki',
+            name: 'Nakasaki 63cc/65cc',
+            potencia: null,
+            cilindrada: 63,
+            peso: null,
+            uso: 'Moderado, esporádico',
+            pros: ['Preço extremamente competitivo', 'Alta potência bruta'],
+            cons: ['Risco de desgaste prematuro', 'Ausência de rede de assistência técnica oficial'],
+            assistencia: false,
+            pecas: 'Limitada',
+            scores: {
+                potencia: 9,
+                custoBeneficio: 7,
+                suporte: 2,
+                ergonomia: 4
+            },
+            recommendationProfile: 'risco',
+            recommendationText: 'A Nakasaki, apesar de sua potência, apresenta um risco considerável devido à falta de uma rede de assistência oficial no Brasil, sendo uma aposta de alto risco.'
+        },
+        {
+            id: 'kawashima',
+            name: 'Kawashima KW43-LE',
+            potencia: null,
+            cilindrada: 42.7,
+            peso: 8.2,
+            uso: 'Uso não intensivo',
+            pros: ['Rede de suporte e peças confiável', 'Boa construção'],
+            cons: ['Menos potência do que a Vulcan', 'Uso não profissional intenso'],
+            assistencia: true,
+            pecas: 'Ampla',
+            scores: {
+                potencia: 6,
+                custoBeneficio: 8,
+                suporte: 9,
+                ergonomia: 7
+            },
+            recommendationProfile: 'esporadico',
+            recommendationText: 'Para quem busca uma ferramenta para pequenos serviços de jardinagem, a Kawashima KW43-LE é uma alternativa confiável. Sua construção e a presença de suporte técnico a posicionam como uma opção superior à Nakasaki.'
+        }
+    ];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const navLinks = document.querySelectorAll('.nav-link');
+        const mobileNav = document.getElementById('mobile-nav');
+        const contentSections = document.querySelectorAll('.content-section');
+
+        function setActiveLink(targetId) {
+            navLinks.forEach(link => {
+                link.classList.toggle('active', link.getAttribute('href') === `#${targetId}`);
+            });
+            contentSections.forEach(section => {
+                section.classList.toggle('active', section.id === targetId);
+            });
+            if (mobileNav.value !== targetId) {
+                mobileNav.value = targetId;
+            }
+        }
+
+        navLinks.forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                const targetId = e.target.getAttribute('href').substring(1);
+                setActiveLink(targetId);
+            });
+        });
+        
+        mobileNav.addEventListener('change', (e) => {
+            setActiveLink(e.target.value);
+        });
+
+        function renderComparisonCards() {
+            const grid = document.getElementById('comparison-grid');
+            grid.innerHTML = '';
+            rocadeirasData.forEach(data => {
+                const card = document.createElement('div');
+                card.className = 'card rounded-lg overflow-hidden';
+                card.id = `card-${data.id}`;
+                card.innerHTML = `
+                    <div class="p-6">
+                        <h3 class="text-xl font-bold mb-2">${data.name}</h3>
+                        <div class="flex flex-wrap gap-2 text-sm mb-4">
+                            <span class="bg-gray-200 text-gray-800 px-2 py-1 rounded-full">Potência: ${data.potencia ? data.potencia + ' HP' : 'N/A'}</span>
+                            <span class="bg-gray-200 text-gray-800 px-2 py-1 rounded-full">Cilindrada: ${data.cilindrada} cc</span>
+                            <span class="bg-gray-200 text-gray-800 px-2 py-1 rounded-full">Peso: ${data.peso ? data.peso + ' kg' : 'N/A'}</span>
+                        </div>
+                        <div class="mb-4">
+                            <h4 class="font-semibold mb-2">Prós:</h4>
+                            <div class="flex flex-wrap gap-2">
+                                ${data.pros.map(pro => `<span class="tag tag-pro">${pro}</span>`).join('')}
+                            </div>
+                        </div>
+                        <div>
+                            <h4 class="font-semibold mb-2">Contras:</h4>
+                            <div class="flex flex-wrap gap-2">
+                                ${data.cons.map(con => `<span class="tag tag-con">${con}</span>`).join('')}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 p-4">
+                        <div class="h-48 w-full">
+                           <canvas id="chart-${data.id}"></canvas>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function createOverviewChart() {
+            const ctx = document.getElementById('overviewChart').getContext('2d');
+            const attributeLabels = ['Potência', 'Custo-Benefício', 'Suporte', 'Ergonomia'];
+            const datasets = rocadeirasData.map(item => ({
+                label: item.name,
+                data: Object.values(item.scores),
+                backgroundColor: [
+                    'rgba(197, 166, 135, 0.7)', 
+                    'rgba(90, 102, 120, 0.7)', 
+                    'rgba(211, 84, 0, 0.7)', 
+                    'rgba(46, 204, 113, 0.7)'
+                ]
+            }));
+
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: attributeLabels,
+                    datasets: [
+                        {
+                            label: rocadeirasData[0].name,
+                            data: Object.values(rocadeirasData[0].scores),
+                            backgroundColor: 'rgba(197, 166, 135, 0.7)',
+                            borderColor: 'rgb(197, 166, 135)',
+                            borderWidth: 1
+                        },
+                        {
+                            label: rocadeirasData[1].name,
+                            data: Object.values(rocadeirasData[1].scores),
+                            backgroundColor: 'rgba(90, 102, 120, 0.7)',
+                            borderColor: 'rgb(90, 102, 120)',
+                            borderWidth: 1
+                        },
+                        {
+                            label: rocadeirasData[2].name,
+                            data: Object.values(rocadeirasData[2].scores),
+                            backgroundColor: 'rgba(211, 84, 0, 0.7)',
+                            borderColor: 'rgb(211, 84, 0)',
+                            borderWidth: 1
+                        },
+                        {
+                            label: rocadeirasData[3].name,
+                            data: Object.values(rocadeirasData[3].scores),
+                            backgroundColor: 'rgba(46, 204, 113, 0.7)',
+                            borderColor: 'rgb(46, 204, 113)',
+                            borderWidth: 1
+                        }
+                    ]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            min: 0,
+                            max: 10,
+                            ticks: {
+                                stepSize: 1
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+        
+        function createDetailCharts() {
+            rocadeirasData.forEach(data => {
+                const ctx = document.getElementById(`chart-${data.id}`).getContext('2d');
+                new Chart(ctx, {
+                    type: 'polarArea',
+                    data: {
+                        labels: ['Potência', 'Custo-Benefício', 'Suporte', 'Ergonomia'],
+                        datasets: [{
+                            label: data.name,
+                            data: Object.values(data.scores),
+                            backgroundColor: [
+                                'rgba(255, 99, 132, 0.5)',
+                                'rgba(54, 162, 235, 0.5)',
+                                'rgba(255, 206, 86, 0.5)',
+                                'rgba(75, 192, 192, 0.5)'
+                            ]
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            r: {
+                                ticks: { display: false },
+                                grid: { circular: true }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            title: {
+                                display: true,
+                                text: 'Pontuação de Atributos'
+                            }
+                        }
+                    }
+                });
+            });
+        }
+
+        function setupRecommendations() {
+            const profileCards = document.querySelectorAll('.recommendation-card');
+            const detailsContainer = document.getElementById('recommendation-details');
+            const comparisonCards = document.querySelectorAll('#comparison-grid > div');
+
+            profileCards.forEach(card => {
+                card.addEventListener('click', () => {
+                    const selectedProfile = card.dataset.profile;
+                    
+                    profileCards.forEach(c => c.classList.remove('selected'));
+                    card.classList.add('selected');
+
+                    const recommendation = rocadeirasData.find(r => r.recommendationProfile === selectedProfile);
+                    
+                    if (recommendation) {
+                        detailsContainer.innerHTML = `
+                            <div>
+                                <h3 class="text-xl font-bold text-center mb-2">${recommendation.name}</h3>
+                                <p class="text-gray-600 text-center">${recommendation.recommendationText}</p>
+                            </div>
+                        `;
+                        
+                        document.querySelectorAll('#comparison-grid > div').forEach(compCard => {
+                            compCard.style.transition = 'all 0.3s ease';
+                            if (compCard.id === `card-${recommendation.id}`) {
+                                compCard.style.transform = 'scale(1.03)';
+                                compCard.style.borderColor = '#c5a687';
+                                compCard.style.boxShadow = '0 0 0 3px rgba(197, 166, 135, 0.4)';
+                            } else {
+                                compCard.style.transform = 'scale(1)';
+                                compCard.style.borderColor = 'transparent';
+                                compCard.style.boxShadow = '';
+                            }
+                        });
+
+
+                    } else {
+                         detailsContainer.innerHTML = '<p class="text-gray-500 text-center">Nenhuma recomendação específica para este perfil.</p>';
+                    }
+                });
+            });
+        }
+
+        createOverviewChart();
+        renderComparisonCards();
+        createDetailCharts();
+        setupRecommendations();
+    });
+</script>
+
+</body>
+</html>
